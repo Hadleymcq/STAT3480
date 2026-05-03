@@ -1,0 +1,100 @@
+---
+title: "STAT3480FinalProjectCodeSubmission"
+output: html_document
+---
+
+```{r}
+CentralAmerica<-c(76.1,82.9,79.5,75.6,76.8,76.4,82.2)
+SouthAmerica<-c(82,74,80.1,83.3,78.7,80.4,74.3,81.6,72.7,76.7,82.1,77.7)
+Caribbean<-c(85.3,80.5,81.6,78.4,81.8,85.2,82.6,82.3,81.8,74.3,79.1,67.4,78.1,75.3,85.5,84.2,80.1,82.3,84.2,79.3,82.2,78.4,84.1,81.7,84.1)
+NorthAmerica<-c(85.7,86.6,77.7,83.1)
+
+life_exp<-c(CentralAmerica,SouthAmerica,Caribbean,NorthAmerica)
+region<-factor(c(rep("Central America",length(CentralAmerica)),
+                 rep("South America",length(SouthAmerica)),
+                 rep("Caribbean",length(Caribbean)),
+                 rep("North America",length(NorthAmerica))), 
+               levels=c("Central America","South America","Caribbean","North America"))
+
+df<-data.frame(life_exp,region)
+```
+
+```{r}
+par(mfrow=c(2,2))
+
+hist(CentralAmerica,main="Central America",xlab="Life Expectancy")
+hist(SouthAmerica,main="South America",xlab="Life Expectancy")
+hist(Caribbean,main="Caribbean",xlab="Life Expectancy")
+hist(NorthAmerica,main="North America",xlab="Life Expectancy")
+
+par(mfrow=c(1,1)) 
+
+tapply(df$life_exp,df$region,summary)
+tapply(df$life_exp,df$region,sd)
+
+sum(table(df$life_exp)[table(df$life_exp) > 1])
+```
+
+```{r}
+library(clinfun)
+jonckheere.test(df$life_exp,as.numeric(df$region),alternative="increasing",nperm=10000)
+```
+
+```{r}
+perm_wilcox<-function(group1,group2,alternative=c("less","greater","two.sided"),B=10000){
+  alternative<-match.arg(alternative)
+  combined<-c(group1,group2)
+  ranks<-rank(combined)
+  n1<-length(group1)
+  n<-length(combined)
+  ranksum.obs<-sum(ranks[1:n1])
+  ranksum<-rep(NA,B)
+  for(i in 1:B){
+    idx<-sample(1:n,n1)
+    ranksum[i]<-sum(ranks[idx])}
+  if(alternative=="less"){pval<-mean(ranksum<=ranksum.obs)}
+  else if(alternative=="greater"){pval<-mean(ranksum>=ranksum.obs)}
+  else{center<-mean(ranksum)
+       pval<-mean(abs(ranksum-center)>=abs(ranksum.obs-center))}
+  return(list(observed_rank_sum=ranksum.obs,p_value=pval))}
+```
+
+```{r}
+t1<-perm_wilcox(CentralAmerica,SouthAmerica,"less")$observed_rank_sum
+t2<-perm_wilcox(CentralAmerica,Caribbean,"less")$observed_rank_sum
+t3<-perm_wilcox(CentralAmerica,NorthAmerica,"less")$observed_rank_sum
+t4<-perm_wilcox(SouthAmerica,Caribbean,"less")$observed_rank_sum
+t5<-perm_wilcox(SouthAmerica,NorthAmerica,"less")$observed_rank_sum
+t6<-perm_wilcox(Caribbean,NorthAmerica,"less")$observed_rank_sum
+p1<-perm_wilcox(CentralAmerica,SouthAmerica,"less")$p_value
+p2<-perm_wilcox(CentralAmerica,Caribbean,"less")$p_value
+p3<-perm_wilcox(CentralAmerica,NorthAmerica,"less")$p_value
+p4<-perm_wilcox(SouthAmerica,Caribbean,"less")$p_value
+p5<-perm_wilcox(SouthAmerica,NorthAmerica,"less")$p_value
+p6<-perm_wilcox(Caribbean,NorthAmerica,"less")$p_value
+
+teststats<-c(t1,t2,t3,t4,t5,t6)
+pvals<-c(p1,p2,p3,p4,p5,p6)
+padj<-p.adjust(pvals,"BH")
+```
+
+
+```{r}
+library(knitr)
+library(tibble)
+tibble(Comparison=c("Central America vs South America",
+                 "Central America vs Caribbean",
+                 "Central America vs North America",
+                 "South America vs Caribbean",
+                 "South America vs North America",
+                 "Caribbean vs North America"),
+       Alternative=c("H<sub>a</sub>:F<sub>Central America</sub>(x) ≥ F<sub>South America</sub>(x)",
+                  "H<sub>a</sub>:F<sub>Central America</sub>(x) ≥ F<sub>Caribbean</sub>(x)",
+                  "H<sub>a</sub>:F<sub>Central America</sub>(x) ≥ F<sub>North America</sub>(x)",
+                  "H<sub>a</sub>:F<sub>South America</sub>(x) ≥ F<sub>Caribbean</sub>(x)",
+                  "H<sub>a</sub>:F<sub>South America</sub>(x) ≥ F<sub>North America</sub>(x)",
+                  "H<sub>a</sub>:F<sub>Caribbean</sub>(x) ≥ F<sub>North America</sub>(x)"),
+       Test_Stat=teststats,
+       P_value=pvals,
+       P_adjusted=padj) %>% kable(escape=FALSE)
+```
